@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Panel</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0a0a;color:#f5d67b;font-family:Georgia,serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+h1{font-size:1.1rem;letter-spacing:.35em;text-transform:uppercase;opacity:.7;margin-bottom:24px}
+#num{font-size:6rem;font-weight:bold;line-height:1;text-shadow:0 0 40px rgba(245,214,123,.4)}
+#lbl{margin-top:16px;font-size:1rem;letter-spacing:.2em;text-transform:uppercase;opacity:.7}
+#upd{margin-top:32px;font-size:.8rem;opacity:.4}
+#live{display:inline-block;margin-top:12px;font-size:.75rem;letter-spacing:.25em;text-transform:uppercase;color:#7be495;opacity:0}
+#live.on{opacity:1;animation:pulso 2s infinite}
+@keyframes pulso{0%,100%{opacity:1}50%{opacity:.4}}
+#error{color:#e06c6c;margin-top:16px;display:none}
+</style>
+</head>
+<body>
+<h1>👑 Visitas</h1>
+<div id="num">…</div>
+<div id="lbl">impresiones de la página</div>
+<div id="live">● en vivo</div>
+<div id="upd"></div>
+<div id="error">No se pudo cargar el conteo. Revisa tu conexión.</div>
+<script>
+var NS="isrrra-rey-playlists-2026", KEY="visitas";
+function pintar(v){
+document.getElementById("num").textContent=Number(v).toLocaleString("es-PR");
+document.getElementById("upd").textContent="Actualizado: "+new Date().toLocaleString("es-PR");
+document.getElementById("error").style.display="none";
+}
+function mostrar(d){ try{ pintar(d.value); }catch(e){} }
+function cargaInicial(){
+var s=document.createElement("script");
+s.src="https://abacus.jasoncameron.dev/get/"+NS+"/"+KEY+"?callback=mostrar&_="+Date.now();
+s.onerror=function(){
+document.getElementById("error").style.display="block";
+document.getElementById("num").textContent="—";
+};
+document.body.appendChild(s);
+}
+function enVivo(){
+if(!window.EventSource){ return false; }
+try{
+var es=new EventSource("https://abacus.jasoncameron.dev/stream/"+NS+"/"+KEY);
+es.onopen=function(){ document.getElementById("live").classList.add("on"); };
+es.onmessage=function(e){
+try{ pintar(JSON.parse(e.data).value);
+document.getElementById("live").classList.add("on");
+}catch(x){}
+};
+es.onerror=function(){ es.close(); document.getElementById("live").classList.remove("on"); };
+return true;
+}catch(e){ return false; }
+}
+cargaInicial();
+enVivo();
+setInterval(cargaInicial,15000);
+</script>
+</body>
+</html>
