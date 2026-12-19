@@ -1,0 +1,56 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DeepHat</title>
+<style>body{margin:0;font-family:system-ui;background:#0b1220;color:#eef2ff;height:100dvh;display:flex;flex-direction:column}header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#111a2e}.hat{font-size:30px;animation:spin 3s ease-in-out infinite;display:inline-block}@keyframes spin{0%,70%{transform:rotateY(0)}85%{transform:rotateY(360deg)}100%{transform:rotateY(360deg)}}header b{font-size:20px}header button{margin-left:auto;background:#1e2a45;color:#fff;border:0;border-radius:10px;padding:8px 10px}#chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}.m{max-width:86%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;line-height:1.4}.u{align-self:flex-end;background:#2563eb}.a{align-self:flex-start;background:#1e2a45}.m img{max-width:100%;border-radius:12px;display:block}.m audio{width:220px}footer{display:flex;gap:8px;padding:10px;background:#111a2e;align-items:flex-end}textarea{flex:1;border-radius:14px;border:0;padding:12px;font-size:16px;max-height:120px}button.ic{width:46px;height:46px;border-radius:50%;border:0;background:#1e2a45;color:#fff;font-size:20px}button#send{background:#2563eb}#prev{max-height:70px;border-radius:10px;display:none}</style></head><body>
+<header><span class="hat">🎩</span><b>DeepHat</b><button id="new">＋ Nueva</button><button id="voiceT">🔊</button></header>
+<div id="chat"></div>
+<footer><button class="ic" id="plus">＋</button><img id="prev"><textarea id="in" rows="1" placeholder="Escríbele a DeepHat…"></textarea><button class="ic" id="mic">🎤</button><button class="ic" id="send">➤</button></footer>
+<input type="file" id="file" accept="image/*" hidden>
+<script>
+const $=id=>document.getElementById(id);let CFG={chatApi:"https://ai-gateway.kilo.ai/api/v1/chat/completions",chatModels:["upstage/solar-mini-4-5-free","kilo-auto/free","nvidia/nemotron-3-ultra-550b-a55b:free","z-ai/glm-5.3:free"],omniBase:"https://selfit-camera-omni-image-editor.hf.space/gradio_api",fluxHost:"black-forest-labs-flux-2-klein-4b.hf.space",pollinationsBase:"https://image.pollinations.ai/prompt/",systemExtra:""};
+fetch("config.json?t="+Date.now()).then(r=>r.json()).then(c=>CFG={...CFG,...c}).catch(()=>{});
+let chats=JSON.parse(localStorage.getItem("deephat-chats")||"[]"),cur=chats[0]||{t:"Nueva",msgs:[]};if(!chats.length)chats=[cur];
+let mem=localStorage.getItem("deephat-mem")||"",photo=null,photoFile=null,speak=localStorage.getItem("deephat-speak")==="1";
+function save(){localStorage.setItem("deephat-chats",JSON.stringify(chats.slice(0,200)));localStorage.setItem("deephat-mem",mem)}
+function bubble(role,text,img,audio){let d=document.createElement("div");d.className="m "+(role==="user"?"u":"a");if(img){let i=document.createElement("img");i.src=img;d.append(i)}if(audio){let a=document.createElement("audio");a.controls=true;a.src=audio;d.append(a)}if(text)d.append(document.createTextNode(text));$("chat").append(d);$("chat").scrollTop=1e9;return d}
+function render(){$("chat").innerHTML="";cur.msgs.forEach(m=>bubble(m.role,m.content,m.img));if(!cur.msgs.length)bubble("assistant","¿Qué hacemos hoy? 🎩")}
+render();
+$("new").onclick=()=>{cur={t:"Nueva",msgs:[]};chats.unshift(cur);save();render()};
+$("voiceT").onclick=()=>{speak=!speak;localStorage.setItem("deephat-speak",speak?"1":"0");$("voiceT").textContent=speak?"🔊":"🔇"};$("voiceT").textContent=speak?"🔊":"🔇";
+$("plus").onclick=()=>$("file").click();
+$("file").onchange=e=>{photoFile=e.target.files[0];if(!photoFile)return;let r=new FileReader();r.onload=()=>{photo=r.result;$("prev").src=photo;$("prev").style.display="block"};r.readAsDataURL(photoFile)};
+const SYS="Eres DeepHat, asistente personal boricua de Puerto Rico. Piensa antes de contestar, usa contexto y memoria, interpreta jerga y mensajes cortos, nunca inventes datos. SÍ generas imágenes y escuchas notas de voz (la app lo hace); jamás digas que no puedes ni finjas imagen en texto. Si adjuntó foto, sí te llegó. Responde corto y al grano en español boricua natural.";
+async function chat(text){let msgs=[{role:"system",content:SYS+(mem?"\nMemoria del usuario: "+mem:"")+(CFG.systemExtra||"")},...cur.msgs.slice(-24).map(m=>({role:m.role,content:m.content})),{role:"user",content:text}];
+for(let model of CFG.chatModels){try{let r=await fetch(CFG.chatApi,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model,messages:msgs,max_tokens:1600})});if(!r.ok)continue;let j=await r.json();let t=j.choices?.[0]?.message?.content;if(t)return t}catch(e){}}throw new Error("chat")}
+async function sse(url){let r=await fetch(url);let txt=await r.text();let m=txt.match(/src=['"](https:\/\/[^'"]+)['"]/);if(m)return m[1];throw new Error("sin imagen")}
+async function omniCreate(p,aspect){let r=await fetch(CFG.omniBase+"/call/text_to_image_interface",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:[p,aspect,""]})});let j=await r.json();return sse(CFG.omniBase+"/call/text_to_image_interface/"+j.event_id)}
+async function omniEdit(p){let fd=new FormData();fd.append("files",photoFile,"foto.jpg");let up=await (await fetch(CFG.omniBase+"/upload",{method:"POST",body:fd})).json();let r=await fetch(CFG.omniBase+"/call/edit_image_interface",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:[{path:up[0],meta:{_type:"gradio.FileData"}},p,""]})});let j=await r.json();return sse(CFG.omniBase+"/call/edit_image_interface/"+j.event_id)}
+async function flux(p,w,h){let base="https://"+CFG.fluxHost+"/gradio_api";let refs=[];if(photoFile){let fd=new FormData();fd.append("files",photoFile,"foto.jpg");let up=await (await fetch(base+"/upload",{method:"POST",body:fd})).json();refs=[{path:up[0],meta:{_type:"gradio.FileData"}}]}
+let r=await fetch(base+"/call/infer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:[p,refs,"Distilled (4 steps)",Math.floor(Math.random()*1e9),false,w,h,4,1.0,true]})});let j=await r.json();let txt=await (await fetch(base+"/call/infer/"+j.event_id)).text();
+let m=txt.match(/https:\/\/[^"\\ ]+\.(?:png|jpg|jpeg|webp)[^"\\ ]*/);if(m)return m[0];throw new Error("flux")}
+const isImg=t=>/(cr[ée]a|haz|dibuja|pinta|ilustra|dise[ñn]a|edita|ponle|convierte|caricatur|imagen|foto|car[áa]tula|logo|banner|flyer)/i.test(t)&&!/(documento|resumen|canci[óo]n|lista)/i.test(t);
+async function makeImage(text){let aspect=/vertical|9:16|historia|reel/i.test(text)?"9:16":/horizontal|16:9|banner/i.test(text)?"16:9":"1:1";let w=aspect==="16:9"?1344:aspect==="9:16"?768:1024,h=aspect==="16:9"?768:aspect==="9:16"?1344:1024;
+let p=(photoFile?"Edit the attached photo applying exactly this, keeping same person, face, identity and clothing unless asked otherwise: ":"Exactly this, nothing added, nothing removed: ")+text+". Any requested text exactly as written, no other text. High quality.";
+try{return photoFile?await omniEdit(p):await omniCreate(text,aspect)}catch(e){}
+try{return await flux(p,w,h)}catch(e){}
+return CFG.pollinationsBase+encodeURIComponent(text)+"?width="+w+"&height="+h+"&seed="+Math.floor(Math.random()*1e9)+"&model=flux&nologo=true"}
+function learn(t){let m=t.match(/me llamo ([A-Za-zÁÉÍÓÚñ ]{2,30})/i);if(m&&!mem.includes(m[1]))mem+=(mem?"; ":"")+"Se llama "+m[1].trim()}
+async function send(text){text=(text??$("in").value).trim();if(!text&&!photo)return;$("in").value="";bubble("user",text,photo);cur.msgs.push({role:"user",content:text});learn(text);save();
+let wait=bubble("assistant",isImg(text)?"Creando tu imagen…":"Pensando…");let hadPhoto=photoFile;
+try{if(isImg(text)){let url=await makeImage(text);wait.remove();bubble("assistant","",url);cur.msgs.push({role:"assistant",content:"[imagen creada]",img:url})}
+else{let t=await chat(text);wait.remove();bubble("assistant",t);cur.msgs.push({role:"assistant",content:t});
+if(speak){let u=new SpeechSynthesisUtterance(t.replace(/[*#]/g,""));u.lang="es-PR";speechSynthesis.speak(u)}}}
+catch(e){wait.textContent="No salió esta vez. Toca Enviar y lo intento otra vez al momento."}
+photo=null;photoFile=null;$("prev").style.display="none";save()}
+$("send").onclick=()=>send();$("in").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}};
+// Nota de voz real: graba, 1s de silencio envía sola; reconocimiento transcribe
+let rec=null,chunks=[],stream=null,sr=null,lastSound=0,heard="";
+$("mic").onclick=async()=>{if(rec){stopRec();return}
+try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert("Permite el micrófono");return}
+chunks=[];heard="";rec=new MediaRecorder(stream);rec.ondataavailable=e=>chunks.push(e.data);
+rec.onstop=()=>{let url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));bubble("user","",null,url);stream.getTracks().forEach(t=>t.stop());rec=null;$("mic").textContent="🎤";if(heard.trim())send(heard);else bubble("assistant","Te escuché la nota, pero no la entendí bien. ¿Me la repites?")};
+rec.start();$("mic").textContent="■";lastSound=Date.now();
+let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){sr=new SR();sr.lang="es-PR";sr.continuous=true;sr.interimResults=true;sr.onresult=e=>{heard=[...e.results].map(r=>r[0].transcript).join(" ");lastSound=Date.now()};try{sr.start()}catch(e){}}
+let ctx=new AudioContext(),an=ctx.createAnalyser();ctx.createMediaStreamSource(stream).connect(an);let buf=new Uint8Array(an.frequencyBinCount);
+(function watch(){if(!rec)return;an.getByteTimeDomainData(buf);let peak=Math.max(...buf.map(v=>Math.abs(v-128)));if(peak>12)lastSound=Date.now();if(Date.now()-lastSound>1000&&heard)stopRec();else setTimeout(watch,150)})()};
+function stopRec(){try{sr&&sr.stop()}catch(e){}if(rec&&rec.state!=="inactive")rec.stop()}
+</script></body></html>
